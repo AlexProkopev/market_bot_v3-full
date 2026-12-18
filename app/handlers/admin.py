@@ -2789,7 +2789,9 @@ async def admin_process_broadcast(message: Message, state: FSMContext, bot: Bot)
     
     for uid in users:
         try:
-            await message.send_copy(chat_id=uid)
+            from app.multi.routing import deliver_copy
+
+            await deliver_copy(bot, message, int(uid))
             count_ok += 1
         except Exception:
             UserService.set_active(uid, False)

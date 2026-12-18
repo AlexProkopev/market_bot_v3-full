@@ -1773,6 +1773,8 @@ async def process_city(message: Message, state: FSMContext, bot: Bot):
     
     # === Обработка меню (Профиль, Поддержка) ===
     # Если пользователь нажал на кнопки меню, находясь в ожидании города
+    if city_name == kb.BTN_CREATE_BOT:
+        return
     if city_name == "👤 Профиль":
         await show_profile(message, bot)
         return

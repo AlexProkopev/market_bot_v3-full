@@ -1,11 +1,14 @@
 import asyncio
 import logging
 import os
-from aiogram import Bot, Dispatcher
+from aiogram import Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from app.config import BOT_TOKEN
+from app.config import BOT_CONSTRUCTOR_ENABLED, BOT_TOKEN
 from app.handlers import user_flow, admin
+from app.multi.handlers import router as constructor_router
+from app.multi.routing import EventChatMiddleware, RoutingBot, register_bot
+from app.multi.runtime import MirrorHub, set_hub
 from app.services.postgres_store import PostgresDocumentStore
 from app.services.users import UserService
 from app.services.reviews import ReviewsService
@@ -15,7 +18,11 @@ import random
 # Настройка логирования
 logging.basicConfig(level=logging.INFO)
 
-async def order_expiration_worker(bot: Bot):
+def make_bot(token: str) -> RoutingBot:
+    return RoutingBot(token=token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+
+
+async def order_expiration_worker(bot: RoutingBot):
     try:
         while True:
             try:
@@ -49,16 +56,23 @@ async def main():
 
     PostgresDocumentStore.initialize()
 
-    bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    bot = make_bot(BOT_TOKEN)
+    register_bot(bot, primary=True)
     dp = Dispatcher()
+    dp.update.middleware(EventChatMiddleware())
+    hub = MirrorHub(dp, bot, make_bot, mirrors_enabled=BOT_CONSTRUCTOR_ENABLED)
+    set_hub(hub)
     worker_task = None
+    leader_task = None
 
     try:
         worker_task = asyncio.create_task(order_expiration_worker(bot))
+        leader_task = asyncio.create_task(hub.leader_loop())
 
         # Регистрация роутеров
         # Сначала админка (чтобы команды типа /admin работали везде)
         dp.include_router(admin.router)
+        dp.include_router(constructor_router)
         dp.include_router(user_flow.router)
 
         deployment_commit = (
@@ -78,14 +92,21 @@ async def main():
         )
         print("[GeoDebug] build marker: geo-no-gpt-landmarks-v2")
         await bot.delete_webhook(drop_pending_updates=True)
-        await dp.start_polling(bot)
+        await hub.run()
     finally:
+        if leader_task is not None:
+            leader_task.cancel()
         if worker_task is not None:
             worker_task.cancel()
+        for task in (leader_task, worker_task):
+            if task is None:
+                continue
             try:
-                await worker_task
+                await task
             except asyncio.CancelledError:
                 pass
+        await hub.close()
+        set_hub(None)
         await bot.session.close()
 
 if __name__ == "__main__":

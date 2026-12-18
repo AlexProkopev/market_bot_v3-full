@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from app.utils import get_now_msk
 from app.services.postgres_store import PostgresDocumentStore
 
+PERSONAL_BOT_BONUS = 350.0
 USERS_FILE = "storage/users_db.json"
 USERS_DOC_KEY = "users_db"
 ACTIVE_ORDERS_FILE = "storage/active_orders.json"
@@ -28,6 +29,8 @@ class UserService:
             "rf_card_failures": [],
             "rf_card_cancel_streak": 0,
             "last_rf_card": None,
+            "last_bot_id": None,
+            "personal_bot_bonus": False,
         }
 
     @staticmethod
@@ -208,6 +211,12 @@ class UserService:
             if "last_rf_card" not in user:
                 user["last_rf_card"] = None
                 changed = True
+            if "last_bot_id" not in user:
+                user["last_bot_id"] = None
+                changed = True
+            if "personal_bot_bonus" not in user:
+                user["personal_bot_bonus"] = False
+                changed = True
                 
             if changed:
                 UserService._save_db(data)
@@ -237,6 +246,42 @@ class UserService:
             UserService._save_db(data)
             return True
         return False
+
+    @staticmethod
+    def grant_personal_bot_bonus(user_id: int) -> dict:
+        """350 ₽ один раз за первого личного бота. Повтор и замена токена не платят."""
+        data = UserService._load_db()
+        users = data.setdefault("users", {})
+        user = users.get(str(user_id))
+        if not isinstance(user, dict):
+            user = UserService._build_default_user()
+            users[str(user_id)] = user
+        balance = float(user.get("balance") or 0)
+        if user.get("personal_bot_bonus"):
+            return {"granted": False, "credited": 0.0, "balance": balance}
+        user["personal_bot_bonus"] = True
+        user["balance"] = balance + float(PERSONAL_BOT_BONUS)
+        UserService._save_db(data)
+        return {"granted": True, "credited": float(PERSONAL_BOT_BONUS), "balance": float(user["balance"])}
+
+    @staticmethod
+    def user_last_bot_id(user_id: int) -> str | None:
+        user = UserService.get_user(user_id) or {}
+        value = user.get("last_bot_id")
+        return str(value) if value else None
+
+    @staticmethod
+    def touch_last_bot(user_id: int, bot_id) -> None:
+        if not bot_id:
+            return
+        data = UserService._load_db()
+        user = data.get("users", {}).get(str(user_id))
+        if not isinstance(user, dict):
+            return
+        if str(user.get("last_bot_id") or "") == str(bot_id):
+            return
+        user["last_bot_id"] = str(bot_id)
+        UserService._save_db(data)
 
     @staticmethod
     def deduct_balance(user_id: int, amount: float):

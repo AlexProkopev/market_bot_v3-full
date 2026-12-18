@@ -1,22 +1,26 @@
 from aiogram.types import ReplyKeyboardMarkup, KeyboardButton, InlineKeyboardMarkup, InlineKeyboardButton
+from app.config import BOT_CONSTRUCTOR_ENABLED
 from app.services.catalog import CatalogService
 
 # Общие кнопки
 BTN_BACK = "🔙 Назад"
 BTN_CANCEL = "❌ Отмена / В начало"
+BTN_DISMISS = "❌ Закрыть"
 BTN_CONTACTS = "📞 Контакты"
+BTN_CREATE_BOT = "🤖 Создать личного бота(+350р) 💰"
+CANCEL_TEXT_ALIASES = {BTN_CANCEL, BTN_DISMISS, "/cancel", "/отмена", "отмена", "❌ Отмена"}
 
 def get_base_keyboard():
     # Клавиатура для состояний, где нужен только сброс и возможно профиль
-    return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text="👤 Профиль")],
-            [KeyboardButton(text=BTN_CONTACTS)],
-            [KeyboardButton(text="❓ Поддержка и правила")],
-            [KeyboardButton(text=BTN_CANCEL)]
-        ],
-        resize_keyboard=True
-    )
+    rows = [
+        [KeyboardButton(text="👤 Профиль")],
+        [KeyboardButton(text=BTN_CONTACTS)],
+        [KeyboardButton(text="❓ Поддержка и правила")],
+    ]
+    if BOT_CONSTRUCTOR_ENABLED:
+        rows.append([KeyboardButton(text=BTN_CREATE_BOT)])
+    rows.append([KeyboardButton(text=BTN_CANCEL)])
+    return ReplyKeyboardMarkup(keyboard=rows, resize_keyboard=True)
 
 def get_profile_keyboard():
     return ReplyKeyboardMarkup(
@@ -210,6 +214,7 @@ def get_admin_keyboard():
         [InlineKeyboardButton(text="🏷 Типы кладов (глобально)", callback_data="admin_stash_types_menu")],
         [InlineKeyboardButton(text="📄 Выгрузка каталога в PDF", callback_data="admin_export_catalog_pdf")],
         [InlineKeyboardButton(text="📋 Активные заказы", callback_data="admin_active_orders")],
+        [InlineKeyboardButton(text="🤖 Созданные боты", callback_data="adm_bots_0")],
         [InlineKeyboardButton(text="📈 Интерес к товарам (просмотры)", callback_data="admin_product_interest_stats")],
         [InlineKeyboardButton(text=toggle_text, callback_data="admin_toggle_redirect")],
         [InlineKeyboardButton(text="📊 Статистика", callback_data="admin_stats")],
