@@ -25,13 +25,6 @@ def _build_database_url() -> str | None:
     return None
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
-SHOP_NAME = os.getenv("SHOP_NAME", "Магазин")
-BOT_CONSTRUCTOR_ENABLED = os.getenv("BOT_CONSTRUCTOR_ENABLED", "1").strip().lower() not in {
-    "0",
-    "false",
-    "no",
-    "off",
-}
 ADMIN_ID = os.getenv("ADMIN_ID")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY") # Ключ для ChatGPT
 DATABASE_URL = _build_database_url()
